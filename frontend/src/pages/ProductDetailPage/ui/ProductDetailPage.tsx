@@ -1,19 +1,36 @@
 import {
+  Alert,
   Box,
   Button,
   Chip,
   CircularProgress,
   Paper,
+  TextField,
   Typography,
 } from '@mui/material';
-import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import { useState } from 'react';
+import {
+  Link as RouterLink,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
 import { useGetProductQuery } from '@features/products';
+import { useCreateOrderMutation } from '@features/orders';
+import { useAppSelector } from '@shared/lib/redux';
+import { getErrorMessage } from '@shared/lib/errors';
 import { formatDate, formatPrice } from '@shared/lib/format';
 
 export const ProductDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const user = useAppSelector((state) => state.auth.user);
   const { data: product, isLoading, error } = useGetProductQuery(id ?? '');
+  const [createOrder, { isLoading: isOrdering }] = useCreateOrderMutation();
+  const [quantity, setQuantity] = useState(1);
+  const [orderError, setOrderError] = useState('');
+  const [success, setSuccess] = useState('');
 
   if (isLoading) {
     return (
@@ -35,6 +52,19 @@ export const ProductDetailPage = () => {
       </Paper>
     );
   }
+
+  const handleOrder = async () => {
+    setOrderError('');
+    setSuccess('');
+    try {
+      await createOrder({
+        items: [{ productId: product.id, quantity }],
+      }).unwrap();
+      setSuccess('Заказ оформлен, товар забронирован за вами');
+    } catch (err) {
+      setOrderError(getErrorMessage(err));
+    }
+  };
 
   return (
     <Paper sx={{ p: 4 }}>
@@ -63,9 +93,60 @@ export const ProductDetailPage = () => {
       <Typography variant="body1" color="text.secondary" paragraph>
         {product.description}
       </Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Добавлен: {formatDate(product.createdAt)}
       </Typography>
+
+      {user ? (
+        <Box sx={{ maxWidth: 360 }}>
+          {orderError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {orderError}
+            </Alert>
+          )}
+          {success && (
+            <Alert severity="success" sx={{ mb: 2 }}>
+              {success}
+            </Alert>
+          )}
+          {product.stock > 0 && (
+            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+              <TextField
+                label="Количество"
+                type="number"
+                size="small"
+                value={quantity}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  setQuantity(
+                    Math.min(Math.max(1, Math.floor(value || 1)), product.stock)
+                  );
+                }}
+                inputProps={{ min: 1, max: product.stock }}
+                sx={{ width: 140 }}
+              />
+              <Button
+                variant="contained"
+                onClick={handleOrder}
+                disabled={
+                  isOrdering || quantity < 1 || quantity > product.stock
+                }
+              >
+                {isOrdering ? 'Оформление...' : 'Оформить заказ'}
+              </Button>
+            </Box>
+          )}
+        </Box>
+      ) : (
+        <Button
+          variant="contained"
+          component={RouterLink}
+          to="/login"
+          state={{ from: location.pathname }}
+        >
+          Войдите, чтобы заказать
+        </Button>
+      )}
     </Paper>
   );
 };
