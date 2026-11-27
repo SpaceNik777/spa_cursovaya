@@ -4,6 +4,11 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   Paper,
   TextField,
   Typography,
@@ -15,7 +20,10 @@ import {
   useNavigate,
   useParams,
 } from 'react-router-dom';
-import { useGetProductQuery } from '@features/products';
+import {
+  useGetProductQuery,
+  useDeleteProductMutation,
+} from '@features/products';
 import { useCreateOrderMutation } from '@features/orders';
 import { useAppSelector } from '@shared/lib/redux';
 import { getErrorMessage } from '@shared/lib/errors';
@@ -26,11 +34,14 @@ export const ProductDetailPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const user = useAppSelector((state) => state.auth.user);
+  const isAdmin = user?.role === 'admin';
   const { data: product, isLoading, error } = useGetProductQuery(id ?? '');
   const [createOrder, { isLoading: isOrdering }] = useCreateOrderMutation();
+  const [deleteProduct, { isLoading: isDeleting }] = useDeleteProductMutation();
   const [quantity, setQuantity] = useState(1);
   const [orderError, setOrderError] = useState('');
   const [success, setSuccess] = useState('');
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -66,6 +77,16 @@ export const ProductDetailPage = () => {
     }
   };
 
+  const handleDelete = async () => {
+    setConfirmOpen(false);
+    try {
+      await deleteProduct(product.id).unwrap();
+      navigate('/catalog');
+    } catch (err) {
+      setOrderError(getErrorMessage(err));
+    }
+  };
+
   return (
     <Paper sx={{ p: 4 }}>
       <Button
@@ -96,6 +117,26 @@ export const ProductDetailPage = () => {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Добавлен: {formatDate(product.createdAt)}
       </Typography>
+
+      {isAdmin && (
+        <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
+          <Button
+            variant="outlined"
+            component={RouterLink}
+            to={`/products/${product.id}/edit`}
+          >
+            Редактировать
+          </Button>
+          <Button
+            variant="outlined"
+            color="error"
+            onClick={() => setConfirmOpen(true)}
+            disabled={isDeleting}
+          >
+            Удалить товар
+          </Button>
+        </Box>
+      )}
 
       {user ? (
         <Box sx={{ maxWidth: 360 }}>
@@ -147,6 +188,21 @@ export const ProductDetailPage = () => {
           Войдите, чтобы заказать
         </Button>
       )}
+
+      <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)}>
+        <DialogTitle>Удалить товар?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Товар «{product.name}» будет удалён безвозвратно.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmOpen(false)}>Отмена</Button>
+          <Button onClick={handleDelete} color="error" variant="contained">
+            Удалить
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   );
 };
