@@ -1,5 +1,5 @@
 import { createBrowserRouter } from 'react-router-dom';
-import { RequireAuth, RequireRole } from '@features/auth';
+import { GuestOnly, RequireAuth, RequireRole } from '@features/auth';
 import { CatalogPage } from '@pages/CatalogPage';
 import { LoginPage } from '@pages/LoginPage';
 import { MainPage } from '@pages/MainPage';
@@ -17,8 +17,13 @@ export const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { index: true, element: <MainPage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'register', element: <RegisterPage /> },
+      {
+        element: <GuestOnly />,
+        children: [
+          { path: 'login', element: <LoginPage /> },
+          { path: 'register', element: <RegisterPage /> },
+        ],
+      },
       { path: 'catalog', element: <CatalogPage /> },
       { path: 'products/:id', element: <ProductDetailPage /> },
       {

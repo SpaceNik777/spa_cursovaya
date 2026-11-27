@@ -4,6 +4,7 @@
   "description": "Микросервисная архитектура для электронной коммерции",
   "scripts": {
     "start": "webpack serve --mode development",
+    "mock": "node mock-server/server.js",
     "build": "webpack --mode production",
     "build:dev": "webpack --mode development",
     "build:analyze": "npm run build -- --analyze",
