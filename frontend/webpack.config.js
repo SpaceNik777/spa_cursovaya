@@ -169,9 +169,12 @@ module.exports = (env, argv) => {
       historyApiFallback: true,
       open: true,
       compress: true,
-      proxy: {
-        '/api': 'http://localhost:4000',
-      },
+      proxy: [
+        {
+          context: '/api',
+          target: 'http://localhost:4000',
+        },
+      ],
       client: {
         overlay: {
           errors: true,
