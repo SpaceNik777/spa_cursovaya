@@ -1,8 +1,10 @@
-import React from 'react';
+import { Provider } from 'react-redux';
+import { RouterProvider } from 'react-router-dom';
+import { router } from './router';
+import { store } from './store';
 
 export const App = () => (
-  <div>
-    <h1>Приложение успешно настроено!</h1>
-    <p>Это базовый компонент App.</p>
-  </div>
+  <Provider store={store}>
+    <RouterProvider router={router} />
+  </Provider>
 );
