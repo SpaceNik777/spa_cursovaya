@@ -8,10 +8,12 @@ import {
   Paper,
   Typography,
 } from '@mui/material';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Order } from '@entities/order';
 import { useCancelOrderMutation, useGetOrdersQuery } from '@features/orders';
+import { useGetUsersQuery } from '@features/users';
+import { useAppSelector } from '@shared/lib/redux';
 import { getErrorMessage } from '@shared/lib/errors';
 import { formatDate, formatPrice } from '@shared/lib/format';
 
@@ -20,7 +22,12 @@ const statusLabels: Record<Order['status'], string> = {
   Cancelled: 'Отменён',
 };
 
-const OrderCard = ({ order }: { order: Order }) => {
+interface OrderCardProps {
+  order: Order;
+  ownerEmail?: string;
+}
+
+const OrderCard = ({ order, ownerEmail }: OrderCardProps) => {
   const [cancelOrder, { isLoading: isCancelling }] = useCancelOrderMutation();
   const [error, setError] = useState('');
 
@@ -45,9 +52,16 @@ const OrderCard = ({ order }: { order: Order }) => {
           mb: 1,
         }}
       >
-        <Typography variant="subtitle1">
-          Заказ от {formatDate(order.createdAt)}
-        </Typography>
+        <Box>
+          <Typography variant="subtitle1">
+            Заказ от {formatDate(order.createdAt)}
+          </Typography>
+          {ownerEmail && (
+            <Typography variant="caption" color="text.secondary">
+              Клиент: {ownerEmail}
+            </Typography>
+          )}
+        </Box>
         <Chip
           label={statusLabels[order.status]}
           color={order.status === 'Created' ? 'success' : 'default'}
@@ -112,7 +126,15 @@ const OrderCard = ({ order }: { order: Order }) => {
 };
 
 export const OrdersPage = () => {
+  const user = useAppSelector((state) => state.auth.user);
+  const isAdmin = user?.role === 'admin';
   const { data: orders, isLoading } = useGetOrdersQuery();
+  const { data: users } = useGetUsersQuery(undefined, { skip: !isAdmin });
+
+  const emailById = useMemo(
+    () => new Map((users ?? []).map((item) => [item.id, item.email])),
+    [users]
+  );
 
   if (isLoading) {
     return (
@@ -130,12 +152,18 @@ export const OrdersPage = () => {
   return (
     <Box>
       <Typography variant="h4" gutterBottom>
-        Мои заказы
+        {isAdmin ? 'Все заказы' : 'Мои заказы'}
       </Typography>
+      {isAdmin && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Режим администратора: видны заказы всех клиентов, можно отменить любой
+          активный
+        </Typography>
+      )}
       {orders && orders.length === 0 && (
         <Paper sx={{ p: 4, textAlign: 'center' }}>
           <Typography color="text.secondary" paragraph>
-            У вас пока нет заказов
+            {isAdmin ? 'Заказов пока нет' : 'У вас пока нет заказов'}
           </Typography>
           <Button variant="contained" component={RouterLink} to="/catalog">
             Перейти в каталог
@@ -148,7 +176,11 @@ export const OrdersPage = () => {
             Активные ({active.length})
           </Typography>
           {active.map((order) => (
-            <OrderCard key={order.id} order={order} />
+            <OrderCard
+              key={order.id}
+              order={order}
+              ownerEmail={emailById.get(order.userId)}
+            />
           ))}
         </>
       )}
@@ -158,7 +190,11 @@ export const OrdersPage = () => {
             Архив ({archived.length})
           </Typography>
           {archived.map((order) => (
-            <OrderCard key={order.id} order={order} />
+            <OrderCard
+              key={order.id}
+              order={order}
+              ownerEmail={emailById.get(order.userId)}
+            />
           ))}
         </>
       )}
