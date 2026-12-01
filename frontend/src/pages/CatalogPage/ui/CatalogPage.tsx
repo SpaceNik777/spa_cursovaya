@@ -1,6 +1,7 @@
 import {
   Box,
   Button,
+  Chip,
   CircularProgress,
   Grid,
   MenuItem,
@@ -9,16 +10,23 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import SearchOffIcon from '@mui/icons-material/SearchOff';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ProductCard } from '@entities/product';
-import type { SortField, SortOrder } from '@entities/product';
+import { ProductCard, ProductCardSkeleton } from '@entities/product';
+import type { Product, SortField, SortOrder } from '@entities/product';
 import { useGetProductsQuery } from '@features/products';
+import { useCreateOrderMutation } from '@features/orders';
+import { useAppSelector } from '@shared/lib/redux';
+import { FeedbackSnackbar, type Feedback } from '@shared/ui';
 
 const PAGE_SIZE = 9;
 
 export const CatalogPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const isAuthenticated = useAppSelector((state) => state.auth.user) !== null;
+  const [createOrder] = useCreateOrderMutation();
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const page = Number(searchParams.get('page')) || 1;
   const search = searchParams.get('search') ?? '';
@@ -42,6 +50,25 @@ export const CatalogPage = () => {
     sortBy,
     sortOrder,
   });
+
+  const handleOrder = async (product: Product): Promise<boolean> => {
+    try {
+      await createOrder({
+        items: [{ productId: product.id, quantity: 1 }],
+      }).unwrap();
+      return true;
+    } catch (error) {
+      const message =
+        error && typeof error === 'object' && 'data' in error
+          ? String(
+              (error as { data?: { message?: string } }).data?.message ??
+                'Не удалось оформить заказ'
+            )
+          : 'Не удалось оформить заказ';
+      setFeedback({ message, severity: 'error' });
+      return false;
+    }
+  };
 
   const applyParams = (patch: Record<string, string>, resetPage = true) => {
     const next = new URLSearchParams(searchParams);
@@ -91,7 +118,7 @@ export const CatalogPage = () => {
       <Typography variant="h4" gutterBottom>
         Каталог товаров
       </Typography>
-      <Paper sx={{ p: 2, mb: 3 }}>
+      <Paper sx={{ p: 2, mb: 3, position: 'sticky', top: 8, zIndex: 2 }}>
         <Box
           component="form"
           onSubmit={handleSearchSubmit}
@@ -186,38 +213,56 @@ export const CatalogPage = () => {
       </Paper>
 
       {isLoading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-          <CircularProgress />
-        </Box>
+        <Grid container spacing={3}>
+          {Array.from({ length: PAGE_SIZE }, (_, index) => (
+            <Grid key={index} size={{ xs: 12, sm: 6, md: 4 }}>
+              <ProductCardSkeleton />
+            </Grid>
+          ))}
+        </Grid>
       ) : !data || data.items.length === 0 ? (
-        <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-          Товары не найдены
-        </Typography>
+        <Box sx={{ py: 10, textAlign: 'center', color: 'text.secondary' }}>
+          <SearchOffIcon sx={{ fontSize: 64, mb: 2 }} />
+          <Typography variant="h6">Товары не найдены</Typography>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            Попробуйте изменить параметры фильтров
+          </Typography>
+          <Button variant="outlined" onClick={handleReset}>
+            Сбросить фильтры
+          </Button>
+        </Box>
       ) : (
         <>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Найдено: {data.total}
-          </Typography>
+          <Chip label={`Найдено: ${data.total}`} size="small" sx={{ mb: 2 }} />
           <Grid container spacing={3}>
             {data.items.map((product) => (
               <Grid key={product.id} size={{ xs: 12, sm: 6, md: 4 }}>
-                <ProductCard product={product} />
+                <ProductCard
+                  product={product}
+                  isAuthenticated={isAuthenticated}
+                  onOrder={handleOrder}
+                  onFeedback={setFeedback}
+                />
               </Grid>
             ))}
           </Grid>
           {data.totalPages > 1 && (
             <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
-              <Pagination
-                count={data.totalPages}
-                page={data.page}
-                onChange={handlePageChange}
-                color="primary"
-                disabled={isLoading}
-              />
+              {isLoading ? (
+                <CircularProgress size={28} />
+              ) : (
+                <Pagination
+                  count={data.totalPages}
+                  page={data.page}
+                  onChange={handlePageChange}
+                  color="primary"
+                />
+              )}
             </Box>
           )}
         </>
       )}
+      <FeedbackSnackbar feedback={feedback} onClose={() => setFeedback(null)} />
     </Box>
   );
 };

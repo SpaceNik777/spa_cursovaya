@@ -8,6 +8,7 @@ import {
   Paper,
   Typography,
 } from '@mui/material';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import { useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Order } from '@entities/order';
@@ -16,6 +17,7 @@ import { useGetUsersQuery } from '@features/users';
 import { useAppSelector } from '@shared/lib/redux';
 import { getErrorMessage } from '@shared/lib/errors';
 import { formatDate, formatPrice } from '@shared/lib/format';
+import { FeedbackSnackbar, type Feedback } from '@shared/ui';
 
 const statusLabels: Record<Order['status'], string> = {
   Created: 'Активен',
@@ -25,9 +27,10 @@ const statusLabels: Record<Order['status'], string> = {
 interface OrderCardProps {
   order: Order;
   ownerEmail?: string;
+  onFeedback?: (feedback: Feedback) => void;
 }
 
-const OrderCard = ({ order, ownerEmail }: OrderCardProps) => {
+const OrderCard = ({ order, ownerEmail, onFeedback }: OrderCardProps) => {
   const [cancelOrder, { isLoading: isCancelling }] = useCancelOrderMutation();
   const [error, setError] = useState('');
 
@@ -35,6 +38,12 @@ const OrderCard = ({ order, ownerEmail }: OrderCardProps) => {
     setError('');
     try {
       await cancelOrder(order.id).unwrap();
+      if (onFeedback) {
+        onFeedback({
+          message: 'Заказ отменён, товар вернулся в наличие',
+          severity: 'success',
+        });
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -130,6 +139,7 @@ export const OrdersPage = () => {
   const isAdmin = user?.role === 'admin';
   const { data: orders, isLoading } = useGetOrdersQuery();
   const { data: users } = useGetUsersQuery(undefined, { skip: !isAdmin });
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const emailById = useMemo(
     () => new Map((users ?? []).map((item) => [item.id, item.email])),
@@ -161,7 +171,10 @@ export const OrdersPage = () => {
         </Typography>
       )}
       {orders && orders.length === 0 && (
-        <Paper sx={{ p: 4, textAlign: 'center' }}>
+        <Paper sx={{ p: 6, textAlign: 'center' }}>
+          <ReceiptLongIcon
+            sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }}
+          />
           <Typography color="text.secondary" paragraph>
             {isAdmin ? 'Заказов пока нет' : 'У вас пока нет заказов'}
           </Typography>
@@ -180,6 +193,7 @@ export const OrdersPage = () => {
               key={order.id}
               order={order}
               ownerEmail={emailById.get(order.userId)}
+              onFeedback={setFeedback}
             />
           ))}
         </>
@@ -194,10 +208,12 @@ export const OrdersPage = () => {
               key={order.id}
               order={order}
               ownerEmail={emailById.get(order.userId)}
+              onFeedback={setFeedback}
             />
           ))}
         </>
       )}
+      <FeedbackSnackbar feedback={feedback} onClose={() => setFeedback(null)} />
     </Box>
   );
 };

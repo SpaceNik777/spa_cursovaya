@@ -9,6 +9,7 @@ import {
 } from '@mui/material';
 import { useState, type FormEvent } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
+import { AuthLayout } from '@widgets/AuthLayout';
 import { useLoginMutation, userLoggedIn } from '@features/auth';
 import { setToken } from '@shared/lib/token';
 import { useAppDispatch } from '@shared/lib/redux';
@@ -45,7 +46,7 @@ export const LoginPage = () => {
   };
 
   return (
-    <Box sx={{ maxWidth: 420, mx: 'auto' }}>
+    <AuthLayout title="Войдите, чтобы заказывать товары и следить за своими покупками">
       <Paper sx={{ p: 4 }}>
         <Typography variant="h5" gutterBottom>
           Вход
@@ -79,7 +80,7 @@ export const LoginPage = () => {
             variant="contained"
             fullWidth
             disabled={isLoading}
-            sx={{ mt: 2 }}
+            sx={{ mt: 2, py: 1.2 }}
           >
             {isLoading ? 'Вход...' : 'Войти'}
           </Button>
@@ -91,6 +92,6 @@ export const LoginPage = () => {
           </Link>
         </Typography>
       </Paper>
-    </Box>
+    </AuthLayout>
   );
 };

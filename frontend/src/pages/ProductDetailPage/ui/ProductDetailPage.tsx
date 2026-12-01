@@ -1,18 +1,24 @@
 import {
   Alert,
   Box,
+  Breadcrumbs,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
+  Divider,
+  Grid,
+  Link,
   Paper,
   TextField,
   Typography,
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import RemoveIcon from '@mui/icons-material/Remove';
+import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import { useState } from 'react';
 import {
   Link as RouterLink,
@@ -20,6 +26,7 @@ import {
   useNavigate,
   useParams,
 } from 'react-router-dom';
+import { ProductImage } from '@entities/product';
 import {
   useGetProductQuery,
   useDeleteProductMutation,
@@ -28,6 +35,7 @@ import { useCreateOrderMutation } from '@features/orders';
 import { useAppSelector } from '@shared/lib/redux';
 import { getErrorMessage } from '@shared/lib/errors';
 import { formatDate, formatPrice } from '@shared/lib/format';
+import { FeedbackSnackbar, type Feedback } from '@shared/ui';
 
 export const ProductDetailPage = () => {
   const { id } = useParams();
@@ -39,16 +47,11 @@ export const ProductDetailPage = () => {
   const [createOrder, { isLoading: isOrdering }] = useCreateOrderMutation();
   const [deleteProduct, { isLoading: isDeleting }] = useDeleteProductMutation();
   const [quantity, setQuantity] = useState(1);
-  const [orderError, setOrderError] = useState('');
-  const [success, setSuccess] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   if (isLoading) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-        <CircularProgress />
-      </Box>
-    );
+    return null;
   }
 
   if (error || !product) {
@@ -65,15 +68,16 @@ export const ProductDetailPage = () => {
   }
 
   const handleOrder = async () => {
-    setOrderError('');
-    setSuccess('');
     try {
       await createOrder({
         items: [{ productId: product.id, quantity }],
       }).unwrap();
-      setSuccess('Заказ оформлен, товар забронирован за вами');
+      setFeedback({
+        message: 'Заказ оформлен, товар забронирован за вами',
+        severity: 'success',
+      });
     } catch (err) {
-      setOrderError(getErrorMessage(err));
+      setFeedback({ message: getErrorMessage(err), severity: 'error' });
     }
   };
 
@@ -83,111 +87,175 @@ export const ProductDetailPage = () => {
       await deleteProduct(product.id).unwrap();
       navigate('/catalog');
     } catch (err) {
-      setOrderError(getErrorMessage(err));
+      setFeedback({ message: getErrorMessage(err), severity: 'error' });
     }
   };
 
   return (
-    <Paper sx={{ p: 4 }}>
-      <Button
-        variant="text"
-        onClick={() => navigate('/catalog')}
+    <Box>
+      <Breadcrumbs
+        separator={<NavigateNextIcon fontSize="small" />}
         sx={{ mb: 2 }}
       >
-        ← В каталог
-      </Button>
-      <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-        <Chip label={product.category} color="primary" variant="outlined" />
-        <Chip
-          label={
-            product.stock > 0 ? `В наличии: ${product.stock}` : 'Нет в наличии'
-          }
-          color={product.stock > 0 ? 'success' : 'default'}
-        />
-      </Box>
-      <Typography variant="h4" gutterBottom>
-        {product.name}
-      </Typography>
-      <Typography variant="h5" color="primary" gutterBottom>
-        {formatPrice(product.price)}
-      </Typography>
-      <Typography variant="body1" color="text.secondary" paragraph>
-        {product.description}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Добавлен: {formatDate(product.createdAt)}
-      </Typography>
+        <Link component={RouterLink} to="/" underline="hover" color="inherit">
+          Главная
+        </Link>
+        <Link
+          component={RouterLink}
+          to="/catalog"
+          underline="hover"
+          color="inherit"
+        >
+          Каталог
+        </Link>
+        <Typography color="text.primary">{product.name}</Typography>
+      </Breadcrumbs>
 
-      {isAdmin && (
-        <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
-          <Button
-            variant="outlined"
-            component={RouterLink}
-            to={`/products/${product.id}/edit`}
+      <Grid container spacing={4}>
+        <Grid size={{ xs: 12, md: 7 }}>
+          <Box sx={{ borderRadius: 4, overflow: 'hidden' }}>
+            <ProductImage product={product} height={380} />
+          </Box>
+        </Grid>
+        <Grid size={{ xs: 12, md: 5 }}>
+          <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
+            <Chip label={product.category} color="primary" variant="outlined" />
+            <Chip
+              label={
+                product.stock > 0
+                  ? `В наличии: ${product.stock}`
+                  : 'Нет в наличии'
+              }
+              color={product.stock > 0 ? 'success' : 'default'}
+            />
+          </Box>
+          <Typography variant="h4" component="h1" gutterBottom>
+            {product.name}
+          </Typography>
+          <Typography
+            variant="h3"
+            color="primary.main"
+            fontWeight={700}
+            gutterBottom
           >
-            Редактировать
-          </Button>
-          <Button
-            variant="outlined"
-            color="error"
-            onClick={() => setConfirmOpen(true)}
-            disabled={isDeleting}
-          >
-            Удалить товар
-          </Button>
-        </Box>
-      )}
+            {formatPrice(product.price)}
+          </Typography>
+          <Typography variant="body1" color="text.secondary" paragraph>
+            {product.description}
+          </Typography>
+          <Divider sx={{ my: 2 }} />
 
-      {user ? (
-        <Box sx={{ maxWidth: 360 }}>
-          {orderError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {orderError}
-            </Alert>
-          )}
-          {success && (
-            <Alert severity="success" sx={{ mb: 2 }}>
-              {success}
-            </Alert>
-          )}
-          {product.stock > 0 && (
-            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-              <TextField
-                label="Количество"
-                type="number"
-                size="small"
-                value={quantity}
-                onChange={(e) => {
-                  const value = Number(e.target.value);
-                  setQuantity(
-                    Math.min(Math.max(1, Math.floor(value || 1)), product.stock)
-                  );
-                }}
-                inputProps={{ min: 1, max: product.stock }}
-                sx={{ width: 140 }}
-              />
+          {isAdmin && (
+            <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
               <Button
-                variant="contained"
-                onClick={handleOrder}
-                disabled={
-                  isOrdering || quantity < 1 || quantity > product.stock
-                }
+                variant="outlined"
+                component={RouterLink}
+                to={`/products/${product.id}/edit`}
               >
-                {isOrdering ? 'Оформление...' : 'Оформить заказ'}
+                Редактировать
+              </Button>
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => setConfirmOpen(true)}
+                disabled={isDeleting}
+              >
+                Удалить товар
               </Button>
             </Box>
           )}
-        </Box>
-      ) : (
-        <Button
-          variant="contained"
-          component={RouterLink}
-          to="/login"
-          state={{ from: location.pathname }}
-        >
-          Войдите, чтобы заказать
-        </Button>
-      )}
+
+          {user ? (
+            product.stock > 0 ? (
+              <Paper variant="outlined" sx={{ p: 3 }}>
+                <Box
+                  sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}
+                >
+                  <Button
+                    variant="outlined"
+                    sx={{ minWidth: 0, p: 0.5 }}
+                    onClick={() =>
+                      setQuantity((value) => Math.max(1, value - 1))
+                    }
+                    disabled={quantity <= 1}
+                  >
+                    <RemoveIcon fontSize="small" />
+                  </Button>
+                  <TextField
+                    value={quantity}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (
+                        Number.isInteger(value) &&
+                        value >= 1 &&
+                        value <= product.stock
+                      ) {
+                        setQuantity(value);
+                      }
+                    }}
+                    inputProps={{ style: { textAlign: 'center' } }}
+                    sx={{ width: 80 }}
+                  />
+                  <Button
+                    variant="outlined"
+                    sx={{ minWidth: 0, p: 0.5 }}
+                    onClick={() =>
+                      setQuantity((value) => Math.min(product.stock, value + 1))
+                    }
+                    disabled={quantity >= product.stock}
+                  >
+                    <AddIcon fontSize="small" />
+                  </Button>
+                </Box>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    mb: 2,
+                  }}
+                >
+                  <Typography variant="body1">Итого:</Typography>
+                  <Typography variant="h6" fontWeight={700}>
+                    {formatPrice(product.price * quantity)}
+                  </Typography>
+                </Box>
+                <Button
+                  variant="contained"
+                  size="large"
+                  fullWidth
+                  onClick={handleOrder}
+                  disabled={
+                    isOrdering || quantity < 1 || quantity > product.stock
+                  }
+                >
+                  {isOrdering ? 'Оформление...' : 'Оформить заказ'}
+                </Button>
+              </Paper>
+            ) : (
+              <Alert severity="info">Товара нет в наличии</Alert>
+            )
+          ) : (
+            <Button
+              variant="contained"
+              size="large"
+              component={RouterLink}
+              to="/login"
+              state={{ from: location.pathname }}
+            >
+              Войдите, чтобы заказать
+            </Button>
+          )}
+
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            display="block"
+            sx={{ mt: 3 }}
+          >
+            Добавлен: {formatDate(product.createdAt)}
+          </Typography>
+        </Grid>
+      </Grid>
 
       <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)}>
         <DialogTitle>Удалить товар?</DialogTitle>
@@ -203,6 +271,7 @@ export const ProductDetailPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Paper>
+      <FeedbackSnackbar feedback={feedback} onClose={() => setFeedback(null)} />
+    </Box>
   );
 };

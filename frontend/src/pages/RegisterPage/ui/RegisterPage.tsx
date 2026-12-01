@@ -9,6 +9,7 @@ import {
 } from '@mui/material';
 import { useState, type FormEvent } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { AuthLayout } from '@widgets/AuthLayout';
 import { useRegisterMutation, userLoggedIn } from '@features/auth';
 import { setToken } from '@shared/lib/token';
 import { useAppDispatch } from '@shared/lib/redux';
@@ -87,7 +88,7 @@ export const RegisterPage = () => {
   };
 
   return (
-    <Box sx={{ maxWidth: 480, mx: 'auto' }}>
+    <AuthLayout title="Создайте аккаунт — заказы, история и профиль в одном месте">
       <Paper sx={{ p: 4 }}>
         <Typography variant="h5" gutterBottom>
           Регистрация
@@ -155,7 +156,7 @@ export const RegisterPage = () => {
             variant="contained"
             fullWidth
             disabled={isLoading}
-            sx={{ mt: 2 }}
+            sx={{ mt: 2, py: 1.2 }}
           >
             {isLoading ? 'Регистрация...' : 'Зарегистрироваться'}
           </Button>
@@ -167,6 +168,6 @@ export const RegisterPage = () => {
           </Link>
         </Typography>
       </Paper>
-    </Box>
+    </AuthLayout>
   );
 };
