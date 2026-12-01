@@ -45,6 +45,118 @@ SPA (single-page application) — «одностраничное приложе�
 - Настроена работа с SVG и препроцессором SCSS
 - Библиотека готовых компонентов: MUI
 
+## Архитектура
+
+Схема работы приложения в рантайме: SPA в браузере общается с API только через
+RTK Query, webpack-dev-server проксирует `/api` на mock-сервер, который держит
+данные в памяти.
+
+```mermaid
+flowchart LR
+    subgraph SPA["Браузер — SPA (React 18)"]
+        Pages["Страницы (9): главная, каталог,<br/>товар, заказы, профиль, вход,<br/>регистрация, админ-форма, 404"]
+        Guards["Guards: RequireAuth,<br/>RequireRole, GuestOnly"]
+        RTK["RTK Query — кеш API<br/>authApi / productApi /<br/>orderApi / userApi"]
+        Store["Redux Store<br/>auth (сессия) + api (кеш)"]
+        Pages --> Guards
+        Pages --> RTK
+        RTK --> Store
+    end
+
+    subgraph Webpack["webpack-dev-server :3000"]
+        Proxy["proxy /api → :4000<br/>historyApiFallback (SPA-маршруты)"]
+    end
+
+    subgraph Mock["Mock-сервер (Express) :4000"]
+        Auth["/api/auth/* — вход, регистрация,<br/>профиль; HMAC-токен, роли"]
+        Products["/api/products — CRUD +<br/>фильтры, сортировка, пагинация"]
+        Orders["/api/orders — оформление и отмена,<br/>списание/возврат остатков"]
+        Users["/api/users — справочник клиентов"]
+        DB[("In-memory: users,<br/>products, orders")]
+    end
+
+    RTK -- "fetch /api/... + Bearer token" --> Proxy
+    Proxy --> Auth
+    Proxy --> Products
+    Proxy --> Orders
+    Proxy --> Users
+    Auth --> DB
+    Products --> DB
+    Orders --> DB
+    Users --> DB
+```
+
+Поток авторизации (пример последовательности):
+
+```mermaid
+sequenceDiagram
+    participant U as Пользователь
+    participant LP as LoginPage
+    participant API as RTK Query (authApi)
+    participant S as Mock-сервер
+    participant LS as localStorage / Redux
+
+    U->>LP: email + пароль
+    LP->>API: mutation login()
+    API->>S: POST /api/auth/login
+    S-->>API: { token, user (роль) }
+    API->>LS: setToken(token)
+    API->>LS: dispatch(userLoggedIn)
+    LP->>U: редирект на страницу, с которой пришёл
+    Note over API,S: далее каждый запрос несёт заголовок Authorization: Bearer
+```
+
+## Структура проекта
+
+Код организован по слоям (FSD-подход): `app` собирает приложение, страницы и
+виджеты пользуются фичами, фичи — сущностями и `shared`. Зависимости направлены
+строго вниз: `shared` ни от кого не зависит.
+
+```mermaid
+flowchart TD
+    APP["app/ — точка входа:<br/>App, store, router"]
+    PAGES["pages/ — 9 страниц"]
+    WIDGETS["widgets/ — Layout, Header,<br/>Footer, AuthLayout"]
+    FEATURES["features/ — auth, products,<br/>orders, users (RTK Query + guards)"]
+    ENTITIES["entities/ — Product, Order, User:<br/>типы, карточка товара, картинки"]
+    SHARED["shared/ — baseApi, config,<br/>token, errors, theme, снекбар"]
+    MOCK["mock-server/ — Express API :4000"]
+
+    APP --> PAGES
+    APP --> WIDGETS
+    PAGES --> WIDGETS
+    PAGES --> FEATURES
+    WIDGETS --> FEATURES
+    PAGES --> ENTITIES
+    WIDGETS --> ENTITIES
+    FEATURES --> ENTITIES
+    PAGES --> SHARED
+    FEATURES --> SHARED
+    ENTITIES --> SHARED
+    WIDGETS --> SHARED
+```
+
+Дерево папок:
+
+```text
+spa_cursovaya/
+├─ frontend/
+│  ├─ mock-server/        Express API: авторизация, товары, заказы
+│  ├─ public/             index.html (шрифты, div#root)
+│  └─ src/
+│     ├─ app/             App, store (Redux), router (все маршруты)
+│     ├─ pages/           MainPage, CatalogPage, ProductDetailPage, OrdersPage,
+│     │                   ProfilePage, LoginPage, RegisterPage, ProductEditPage,
+│     │                   NotFoundPage
+│     ├─ widgets/         Layout, Header, Footer, AuthLayout
+│     ├─ features/        auth (сессия, guards), products, orders, users
+│     ├─ entities/        product, order, user — типы и UI-компоненты
+│     └─ shared/          config, api/baseApi, lib/ (token, errors, format,
+│                         redux), ui/ (theme, FeedbackSnackbar)
+├─ docs/screenshots/      скриншоты страниц для README
+└─ README.md
+```
+
 ## Запуск
 
 ```bash
