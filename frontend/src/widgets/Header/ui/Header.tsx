@@ -12,12 +12,21 @@ interface NavItem {
 
 const exactMatchPaths = new Set(['/']);
 
+// Верхняя синяя панель (MUI AppBar): логотип, меню и блок сессии.
+// Меню собирается динамически: пункты «Заказы/Профиль» появляются
+// только у авторизованных, «Управление товарами» — только у админа.
+
 export const Header = () => {
   const user = useAppSelector((state) => state.auth.user);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
+  // Выход: три шага.
+  // 1) removeToken — удаляем JWT из localStorage (при F5 сессия не вернётся)
+  // 2) userLoggedOut — чистим Redux (шапка и guards сразу «забывают» юзера)
+  // 3) resetApiState — сбрасываем ВЕСЬ кеш RTK Query: без этого от прошлой
+  //    сессии остались бы закешированные заказы и данные /auth/me
   const handleLogout = () => {
     removeToken();
     dispatch(userLoggedOut());
@@ -25,9 +34,13 @@ export const Header = () => {
     navigate('/login');
   };
 
+  // Активный пункт меню: точное совпадение для '/', префикс — для остальных
   const isActive = (to: string) =>
     exactMatchPaths.has(to) ? pathname === to : pathname.startsWith(to);
 
+  // Список пунктов меню зависит от того, кто смотрит: массив собирается
+  // из условий — базовые пункты есть у всех, заказы/профиль у вошедших,
+  // управление товарами только у роли admin.
   const navItems: NavItem[] = [
     { to: '/', label: 'Главная' },
     { to: '/catalog', label: 'Каталог' },

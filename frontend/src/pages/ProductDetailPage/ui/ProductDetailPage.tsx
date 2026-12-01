@@ -38,6 +38,7 @@ import { formatDate, formatPrice } from '@shared/lib/format';
 import { FeedbackSnackbar, type Feedback } from '@shared/ui';
 
 export const ProductDetailPage = () => {
+  // id берём из URL: маршрут объявлен как 'products/:id'
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -67,6 +68,9 @@ export const ProductDetailPage = () => {
     );
   }
 
+  // Оформление заказа с выбранным количеством: отправляем массив позиций
+  // (сервер проверит остатки; при нехватке вернёт ошибку — покажем в снекбаре).
+  // После успешной мутации RTK Query сам обновит списки заказов и остатков.
   const handleOrder = async () => {
     try {
       await createOrder({
@@ -81,6 +85,8 @@ export const ProductDetailPage = () => {
     }
   };
 
+  // Удаление товара (кнопка видна только админу): сначала Dialog
+  // с подтверждением, после ответа сервера — уход на каталог.
   const handleDelete = async () => {
     setConfirmOpen(false);
     try {

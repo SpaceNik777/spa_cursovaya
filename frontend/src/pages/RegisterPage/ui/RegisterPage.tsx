@@ -48,6 +48,9 @@ export const RegisterPage = () => {
       setForm((prev) => ({ ...prev, [field]: event.target.value }));
     };
 
+  // Валидация идёт по цепочке: обязательные поля → формат email →
+  // длина пароля → совпадение паролей. Первая же ошибка прерывает
+  // отправку и показывается в Alert. Только после этого — запрос.
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFormError('');

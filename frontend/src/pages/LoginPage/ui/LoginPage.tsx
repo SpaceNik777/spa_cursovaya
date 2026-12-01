@@ -26,8 +26,13 @@ export const LoginPage = () => {
   const [password, setPassword] = useState('');
   const [formError, setFormError] = useState('');
 
+  // Куда вернуться после входа: RequireAuth кладёт путь в state.from
+  // при редиректе на /login. Если пришли сами — на главную.
   const from = (location.state as { from?: string } | null)?.from ?? '/';
 
+  // Отправка формы: сначала локальная валидация, затем запрос на сервер.
+  // .unwrap() превращает ошибку RTK Query в обычное исключение,
+  // чтобы поймать её через try/catch и показать в Alert.
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFormError('');
@@ -37,6 +42,9 @@ export const LoginPage = () => {
     }
     try {
       const result = await doLogin({ email, password }).unwrap();
+      // Успех: сохраняем токен в localStorage (переживёт перезагрузку),
+      // кладём пользователя в Redux (меню и guards узнают роль)
+      // и возвращаемся на страницу, с которой нас перебросило на вход.
       setToken(result.token);
       dispatch(userLoggedIn({ user: result.user, token: result.token }));
       navigate(from, { replace: true });

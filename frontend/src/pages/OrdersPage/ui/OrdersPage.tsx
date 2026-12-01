@@ -34,6 +34,9 @@ const OrderCard = ({ order, ownerEmail, onFeedback }: OrderCardProps) => {
   const [cancelOrder, { isLoading: isCancelling }] = useCancelOrderMutation();
   const [error, setError] = useState('');
 
+  // Отмена доступна, пока статус 'Created' (в архиве кнопки нет).
+  // После ответа сервера RTK Query перезапросит списки заказов и остатков,
+  // карточка сама переместится в архив.
   const handleCancel = async () => {
     setError('');
     try {
@@ -134,6 +137,12 @@ const OrderCard = ({ order, ownerEmail, onFeedback }: OrderCardProps) => {
   );
 };
 
+// СТРАНИЦА ЗАКАЗОВ. Два режима:
+//  клиент — «Мои заказы» (сервер сам вернёт только его заказы);
+//  админ  — «Все заказы»: сервер вернёт заказы всех пользователей,
+//           а email владельца мы подставляем из справочника /users
+//           (Map даёт быстрый поиск userId -> email без вложенных циклов).
+// Заказы разбиваются на «Активные» и «Архив» по статусу с сервера.
 export const OrdersPage = () => {
   const user = useAppSelector((state) => state.auth.user);
   const isAdmin = user?.role === 'admin';

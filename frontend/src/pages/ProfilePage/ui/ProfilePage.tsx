@@ -20,6 +20,9 @@ interface ProfileForm {
   email: string;
 }
 
+// ЛИЧНЫЙ КАБИНЕТ: просмотр и редактирование своих данных.
+// Данные формы синхронизируются с Redux (там живёт текущий юзер),
+// а сохранение отправляет PUT /auth/me и обновляет юзера в сторе.
 export const ProfilePage = () => {
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
@@ -33,6 +36,8 @@ export const ProfilePage = () => {
   const [success, setSuccess] = useState('');
   const [formError, setFormError] = useState('');
 
+  // Заполняем форму данными юзера из стора. useEffect нужен, потому что
+  // в момент первого рендера user может ещё грузиться (/auth/me).
   useEffect(() => {
     if (user) {
       setForm({
@@ -55,6 +60,8 @@ export const ProfilePage = () => {
       setSuccess('');
     };
 
+  // Сохранение: отправляем форму на сервер, ответ (обновлённого юзера)
+  // сразу кладём в Redux — шапка и чип роли обновятся мгновенно.
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFormError('');

@@ -2,6 +2,11 @@ import { Box, Container, Grid, Typography } from '@mui/material';
 import { CheckCircleOutline } from '@mui/icons-material';
 import type { ReactNode } from 'react';
 
+// Раскладка страниц входа и регистрации (по мотивам шаблона MUI Sign-in side).
+// Слева — форма (children), справа — брендированная градиентная панель
+// с преимуществами сервиса. На узких экранах панель скрывается,
+// остаётся только форма по центру.
+
 const highlights = [
   'Каталог с фильтрами и сортировкой',
   'Заказ в один клик',

@@ -1,15 +1,31 @@
+// MOCK-API-СЕРВЕР курсовой работы (Express, порт 4000).
+// Реализует в одном файле то, что в реальной архитектуре разделено
+// на микросервисы: авторизация с ролями, каталог товаров, заказы.
+// Контракт совпадает с бэкендом E-Commerce Microservices:
+// префикс /api/..., camelCase, ошибки в JSON { message }.
+// Состояние (пользователи, товары, заказы) хранится в памяти и
+// сбрасывается при перезапуске — для демонстрации этого достаточно.
+
 const express = require('express');
 const crypto = require('crypto');
 
 const app = express();
+// express.json() разбирает JSON в теле запросов: после него
+// в обработчиках доступен req.body
 app.use(express.json());
 
 const PORT = process.env.MOCK_PORT || 4000;
+// Секрет для подписи токенов (в реальном проекте хранится в секретах)
 const TOKEN_SECRET = 'ecom-mock-secret';
+// Время жизни токена: 7 суток, затем сервер ответит 401
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Генератор id: UUID v4 — уникальный идентификатор, как в реальных БД
 const createId = () => crypto.randomUUID();
 
+// Сидовые пользователи: два готовых аккаунта для демонстрации ролей.
+// Пароли здесь хранятся в открытом виде, т.к. это учебный mock
+// (в реальном проекте — только хеш пароля).
 const users = [
   {
     id: createId(),
@@ -58,32 +74,49 @@ const productSeeds = [
   { name: 'Диффузор ароматический', description: 'Аромадиффузор с набором масел.', price: 2590, category: 'Дом и сад', stock: 27 },
 ];
 
+// ТОВАРЫ: сидовые данные — массив полей разворачивается в полноценные
+// объекты с id и датой создания. createdAt «расставлен» в прошлое
+// с шагом 36 часов, чтобы работала сортировка «сначала новые»
+// и порядок каталога был стабильным.
 const products = productSeeds.map((seed, index) => ({
   ...seed,
   id: createId(),
   createdAt: new Date(Date.now() - index * 36 * 60 * 60 * 1000).toISOString(),
 }));
 
+// ЗАКАЗЫ хранятся в памяти. Запись создаётся при POST /api/orders
+// и живёт до перезапуска сервера.
 const orders = [];
 
+/* =====================  ТОКЕНЫ (аналог JWT)  =====================
+ * Токен — это payload в base64url + подпись HMAC-SHA256:
+ *   payload = { sub: id пользователя, role, exp: срок жизни }
+ * Подделать payload без секрета нельзя: подпись не сойдётся.
+ * Это упрощённая замена библиотеки jsonwebtoken без зависимостей. */
+
+// Подпись строки секретом (base64url — компактный формат для URL/заголовков)
 const hmac = (data) =>
   crypto.createHmac('sha256', TOKEN_SECRET).update(data).digest('base64url');
 
+// Сборка токена: body.signature — то, что клиент отправит в Authorization
 const createToken = (user) => {
   const payload = { sub: user.id, role: user.role, exp: Date.now() + TOKEN_TTL_MS };
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${body}.${hmac(body)}`;
 };
 
+// Обратная операция: проверить подпись и срок, вернуть payload или null
 const parseToken = (token) => {
   if (!token || typeof token !== 'string') return null;
   const [body, signature] = token.split('.');
   if (!body || !signature) return null;
+  // Сравнение подписей через timingSafeEqual — защита от атак по времени
   const a = Buffer.from(signature);
   const b = Buffer.from(hmac(body));
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString());
+    // Токен просрочен — считаем его недействительным
     if (typeof payload.exp !== 'number' || payload.exp < Date.now()) return null;
     return payload;
   } catch {
@@ -91,6 +124,8 @@ const parseToken = (token) => {
   }
 };
 
+// publicUser отдаёт наружу пользователя БЕЗ пароля —
+// пароль никогда не покидает сервер
 const publicUser = ({ id, email, username, firstName, lastName, role }) => ({
   id,
   email,
@@ -100,6 +135,12 @@ const publicUser = ({ id, email, username, firstName, lastName, role }) => ({
   role,
 });
 
+/* =====================  MIDDLEWARE  =====================
+ * authenticate вызывается ПЕРЕД защищённым обработчиком:
+ *  1) читает заголовок Authorization: Bearer <token>
+ *  2) проверяет подпись и срок
+ *  3) находит пользователя; если не нашёл — 401 и дальше запрос не идёт
+ *  4) кладёт пользователя в req.user — следующие обработчики его читают */
 const findUserByToken = (req) => {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -117,6 +158,8 @@ const authenticate = (req, res, next) => {
   next();
 };
 
+// Двойная защита админ-эндпоинтов: сработает только после authenticate
+// (у req.user уже есть роль). Клиент получит 403 «Доступ только для админа».
 const requireAdmin = (req, res, next) => {
   if (req.user.role !== 'admin') {
     return res.status(403).json({ message: 'Доступ только для администратора' });
@@ -130,6 +173,11 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'healthy', mock: true, timestamp: new Date().toISOString() });
 });
 
+/* =====================  АВТОРИЗАЦИЯ  ===================== */
+
+// Регистрация: валидация -> проверка уникальности email/username ->
+// создание пользователя с ролью client -> сразу выдаём токен,
+// чтобы пользователю не пришлось логиниться второй раз.
 app.post('/api/auth/register', (req, res) => {
   const { email, username, password, firstName, lastName } = req.body || {};
   if (!isNonEmptyString(email) || !isNonEmptyString(username) || !isNonEmptyString(password)) {
@@ -160,6 +208,9 @@ app.post('/api/auth/register', (req, res) => {
   res.status(201).json({ token: createToken(user), user: publicUser(user) });
 });
 
+// Вход: находим пользователя по email и сверяем пароль.
+// Одинаковый текст ошибки для «нет такого» и «неверный пароль» —
+// чтобы не подсказывать злоумышленнику, какой email существует.
 app.post('/api/auth/login', (req, res) => {
   const { email, password } = req.body || {};
   if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
@@ -172,10 +223,14 @@ app.post('/api/auth/login', (req, res) => {
   res.json({ token: createToken(user), user: publicUser(user) });
 });
 
+// Профиль: authenticate кладёт req.user, поэтому «кто я» определяется
+// ТОЛЬКО по токену — пользователь не может посмотреть чужой профиль
 app.get('/api/auth/me', authenticate, (req, res) => {
   res.json(publicUser(req.user));
 });
 
+// Обновление профиля: меняем только разрешённые поля и следим,
+// чтобы новый email/username не совпал с чужими
 app.put('/api/auth/me', authenticate, (req, res) => {
   const { firstName, lastName, username, email } = req.body || {};
   if (!isNonEmptyString(firstName) || !isNonEmptyString(lastName)) {
@@ -205,17 +260,30 @@ app.get('/api/users', (_req, res) => {
   res.json(users.map(publicUser));
 });
 
+/* =====================  ТОВАРЫ: СПИСОК С ФИЛЬТРАМИ  =====================
+ * Фильтрация, сортировка и пагинация выполняются ЗДЕСЬ, на сервере —
+ * клиент получает только одну страницу (например, 9 из 24 товаров).
+ * Параметры приходят в query-строке:
+ *   ?page=2&limit=9&search=ноут&category=Книги&priceMin=500&priceMax=20000
+ *           &sortBy=price&sortOrder=asc
+ */
 app.get('/api/products', (req, res) => {
+  // Приводим к числам с защитой от мусора: parseInt('abc') || 1 → 1.
+  // limit ограничиваем сверху (50), чтобы нельзя было выкачать всю базу одним запросом
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 9));
   const search = (req.query.search || '').toString().trim().toLowerCase();
   const category = (req.query.category || '').toString();
   const priceMin = req.query.priceMin !== undefined && req.query.priceMin !== '' ? Number(req.query.priceMin) : null;
   const priceMax = req.query.priceMax !== undefined && req.query.priceMax !== '' ? Number(req.query.priceMax) : null;
+  // Сортировка только по белому списку полей — нельзя отсортировать по несуществующему
   const sortBy = ['name', 'price', 'createdAt'].includes(req.query.sortBy) ? req.query.sortBy : 'createdAt';
+  // asc = по возрастанию (+1), всё остальное — по убыванию (-1)
   const sortOrder = req.query.sortOrder === 'asc' ? 1 : -1;
 
+  // slice() — копия массива: не мутируем исходные данные при сортировке
   let items = products.slice();
+  // Поиск по названию И описанию, без учёта регистра
   if (search) {
     items = items.filter(
       (p) =>
@@ -223,6 +291,7 @@ app.get('/api/products', (req, res) => {
         p.description.toLowerCase().includes(search)
     );
   }
+  // Каждый фильтр — отдельный if: параметры необязательны и комбинируются
   if (category) {
     items = items.filter((p) => p.category === category);
   }
@@ -232,12 +301,16 @@ app.get('/api/products', (req, res) => {
   if (priceMax !== null && !Number.isNaN(priceMax)) {
     items = items.filter((p) => p.price <= priceMax);
   }
+  // localeCompare с 'ru' — корректная русская сортировка по алфавиту
   items.sort((a, b) => {
     if (sortBy === 'price') return (a.price - b.price) * sortOrder;
     if (sortBy === 'name') return a.name.localeCompare(b.name, 'ru') * sortOrder;
     return (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) * sortOrder;
   });
 
+  // ПАГИНАЦИЯ: total — сколько нашлось всего, totalPages — сколько страниц,
+  // safePage — защита, если запрошена страница за пределами диапазона.
+  // Срез items.slice(start, start+limit) — и есть текущая страница.
   const total = items.length;
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const safePage = Math.min(page, totalPages);
@@ -249,6 +322,7 @@ app.get('/api/products', (req, res) => {
     limit,
     total,
     totalPages,
+    // Список категорий для выпадающего списка фильтра на клиенте
     categories: [...new Set(products.map((p) => p.category))],
   });
 });
@@ -261,6 +335,7 @@ app.get('/api/products/:id', (req, res) => {
   res.json(product);
 });
 
+// Единая валидация товара для POST и PUT (проверяем «итоговое» состояние)
 const validateProductBody = (body) => {
   const { name, description, price, category, stock } = body || {};
   if (!isNonEmptyString(name)) return 'Название обязательно';
@@ -272,6 +347,8 @@ const validateProductBody = (body) => {
   return null;
 };
 
+// Создание товара: authenticate -> requireAdmin -> валидация -> запись.
+// Цепочка middleware читается слева направо; без admin-роли до тела не дойдёт.
 app.post('/api/products', authenticate, requireAdmin, (req, res) => {
   const error = validateProductBody(req.body);
   if (error) {
@@ -316,6 +393,13 @@ app.delete('/api/products/:id', authenticate, requireAdmin, (req, res) => {
   res.status(204).end();
 });
 
+/* =====================  ЗАКАЗЫ  =====================
+ * Аналог «брони» из задания: заказ создаётся мгновенно (без корзины
+ * и подтверждений), товар списывается со склада сразу при оформлении.
+ * У двух пользователей не может быть одного и того же заказа —
+ * у каждой записи свой id и userId владельца. */
+
+// Список заказов: клиент видит СВОИ, админ — ВСЕ (режим модерации)
 app.get('/api/orders', authenticate, (req, res) => {
   const list =
     req.user.role === 'admin'
@@ -328,6 +412,11 @@ app.get('/api/orders', authenticate, (req, res) => {
   );
 });
 
+// Оформление заказа. Алгоритм в два прохода по позициям:
+//  1) валидация ВСЕХ позиций (товар существует, количество целое,
+//     остатка хватает) — если хоть одна не прошла, заказ не создаётся;
+//  2) только после этого списываем остатки и создаём запись.
+// Двухпроходность гарантирует «всё или ничего»: склад не «поплывёт».
 app.post('/api/orders', authenticate, (req, res) => {
   const rawItems = Array.isArray(req.body && req.body.items) ? req.body.items : [];
   if (rawItems.length === 0) {
@@ -368,6 +457,9 @@ app.post('/api/orders', authenticate, (req, res) => {
   res.status(201).json(order);
 });
 
+// Отмена заказа: владельцем должен быть сам клиент (или админ),
+// отменять можно только активные ('Created'). Остатки возвращаются
+// на склад — тот же товар снова доступен другим покупателям.
 app.put('/api/orders/:id/cancel', authenticate, (req, res) => {
   const order = orders.find((o) => o.id === req.params.id);
   if (!order) {

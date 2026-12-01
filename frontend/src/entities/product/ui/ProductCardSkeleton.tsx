@@ -1,3 +1,6 @@
+// Скелетон карточки: показывается в каталоге, пока товары грузятся.
+// По размерам повторяет ProductCard, поэтому при загрузке страница
+// не «прыгает» (нет layout shift) — пользователь видит структуру сразу.
 import { Box, Card, Skeleton } from '@mui/material';
 
 export const ProductCardSkeleton = () => (

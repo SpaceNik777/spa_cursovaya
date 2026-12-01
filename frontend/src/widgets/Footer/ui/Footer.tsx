@@ -1,6 +1,8 @@
 import { Box, Container, Divider, Grid, Link, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 
+// Футер сайта: тёмный блок в самом низу страницы.
+// Внутри три колонки (MUI Grid): описание, ссылки-разделы, технологии.
 export const Footer = () => (
   <Box
     component="footer"

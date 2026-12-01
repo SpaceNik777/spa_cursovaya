@@ -22,6 +22,13 @@ import { FeedbackSnackbar, type Feedback } from '@shared/ui';
 
 const PAGE_SIZE = 9;
 
+// КАТАЛОГ: список товаров с фильтрами, сортировкой и пагинацией.
+//
+// Ключевая идея: состояние фильтров живёт в URL (?page=2&search=...),
+// а не в useState. Плюсы: ссылку с фильтрами можно отправить другому
+// человеку, кнопка «назад» возвращает к предыдущей выборке, а при
+// перезагрузке страницы выборка восстанавливается.
+// RTK Query читает эти параметры и выполняет фильтрацию НА СЕРВЕРЕ.
 export const CatalogPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const isAuthenticated = useAppSelector((state) => state.auth.user) !== null;
@@ -51,6 +58,9 @@ export const CatalogPage = () => {
     sortOrder,
   });
 
+  // «Заказать» прямо с карточки: создаём заказ на 1 штуку.
+  // Возвращаем true/false, чтобы карточка показала снекбар успеха
+  // только если сервер реально создал заказ (ошибку показываем здесь).
   const handleOrder = async (product: Product): Promise<boolean> => {
     try {
       await createOrder({
@@ -70,6 +80,10 @@ export const CatalogPage = () => {
     }
   };
 
+  // Собирает новое состояние URL из старого + patch.
+  // Пустое значение удаляет параметр (фильтр снят).
+  // resetPage: при смене фильтров возвращаемся на 1-ю страницу,
+  // но при клике по пагинации параметр page обновляется сам.
   const applyParams = (patch: Record<string, string>, resetPage = true) => {
     const next = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(patch)) {

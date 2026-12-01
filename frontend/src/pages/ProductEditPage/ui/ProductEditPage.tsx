@@ -35,9 +35,13 @@ const emptyForm: EditForm = {
   stock: '',
 };
 
+// Страница создания И редактирования товара (только админ).
+// Одна форма на два режима: если в URL есть :id — редактирование
+// (данные подгружаются с сервера), если нет — создание нового.
 export const ProductEditPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  // Режим определяется наличием id в маршруте
   const isEdit = Boolean(id);
 
   const { data: product, isLoading: isLoadingProduct } = useGetProductQuery(
@@ -53,6 +57,8 @@ export const ProductEditPage = () => {
   const [form, setForm] = useState<EditForm>(emptyForm);
   const [formError, setFormError] = useState('');
 
+  // Когда товар пришёл с сервера — раскладываем его поля в форму.
+  // Без useEffect форма осталась бы пустой при переходе в режим правки.
   useEffect(() => {
     if (product) {
       setForm({
@@ -70,6 +76,8 @@ export const ProductEditPage = () => {
       setForm((prev) => ({ ...prev, [field]: event.target.value }));
     };
 
+  // Сохранение: та же валидация, что и на сервере, затем выбор мутации —
+  // create (POST) в режиме создания или update (PUT) в режиме правки.
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFormError('');
