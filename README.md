@@ -51,60 +51,11 @@ SPA (single-page application) — «одностраничное приложе�
 RTK Query, webpack-dev-server проксирует `/api` на mock-сервер, который держит
 данные в памяти.
 
-```mermaid
-flowchart LR
-    subgraph SPA["Браузер — SPA (React 18)"]
-        Pages["Страницы (9): главная, каталог,<br/>товар, заказы, профиль, вход,<br/>регистрация, админ-форма, 404"]
-        Guards["Guards: RequireAuth,<br/>RequireRole, GuestOnly"]
-        RTK["RTK Query — кеш API<br/>authApi / productApi /<br/>orderApi / userApi"]
-        Store["Redux Store<br/>auth (сессия) + api (кеш)"]
-        Pages --> Guards
-        Pages --> RTK
-        RTK --> Store
-    end
-
-    subgraph Webpack["webpack-dev-server :3000"]
-        Proxy["proxy /api → :4000<br/>historyApiFallback (SPA-маршруты)"]
-    end
-
-    subgraph Mock["Mock-сервер (Express) :4000"]
-        Auth["/api/auth/* — вход, регистрация,<br/>профиль; HMAC-токен, роли"]
-        Products["/api/products — CRUD +<br/>фильтры, сортировка, пагинация"]
-        Orders["/api/orders — оформление и отмена,<br/>списание/возврат остатков"]
-        Users["/api/users — справочник клиентов"]
-        DB[("In-memory: users,<br/>products, orders")]
-    end
-
-    RTK -- "fetch /api/... + Bearer token" --> Proxy
-    Proxy --> Auth
-    Proxy --> Products
-    Proxy --> Orders
-    Proxy --> Users
-    Auth --> DB
-    Products --> DB
-    Orders --> DB
-    Users --> DB
-```
+![Архитектура приложения](docs/diagrams/architecture.svg)
 
 Поток авторизации (пример последовательности):
 
-```mermaid
-sequenceDiagram
-    participant U as Пользователь
-    participant LP as LoginPage
-    participant API as RTK Query (authApi)
-    participant S as Mock-сервер
-    participant LS as localStorage / Redux
-
-    U->>LP: email + пароль
-    LP->>API: mutation login()
-    API->>S: POST /api/auth/login
-    S-->>API: { token, user (роль) }
-    API->>LS: setToken(token)
-    API->>LS: dispatch(userLoggedIn)
-    LP->>U: редирект на страницу, с которой пришёл
-    Note over API,S: далее каждый запрос несёт заголовок Authorization: Bearer
-```
+![Поток авторизации](docs/diagrams/auth-flow.svg)
 
 ## Структура проекта
 
@@ -112,29 +63,10 @@ sequenceDiagram
 виджеты пользуются фичами, фичи — сущностями и `shared`. Зависимости направлены
 строго вниз: `shared` ни от кого не зависит.
 
-```mermaid
-flowchart TD
-    APP["app/ — точка входа:<br/>App, store, router"]
-    PAGES["pages/ — 9 страниц"]
-    WIDGETS["widgets/ — Layout, Header,<br/>Footer, AuthLayout"]
-    FEATURES["features/ — auth, products,<br/>orders, users (RTK Query + guards)"]
-    ENTITIES["entities/ — Product, Order, User:<br/>типы, карточка товара, картинки"]
-    SHARED["shared/ — baseApi, config,<br/>token, errors, theme, снекбар"]
-    MOCK["mock-server/ — Express API :4000"]
+![Слои проекта](docs/diagrams/structure.svg)
 
-    APP --> PAGES
-    APP --> WIDGETS
-    PAGES --> WIDGETS
-    PAGES --> FEATURES
-    WIDGETS --> FEATURES
-    PAGES --> ENTITIES
-    WIDGETS --> ENTITIES
-    FEATURES --> ENTITIES
-    PAGES --> SHARED
-    FEATURES --> SHARED
-    ENTITIES --> SHARED
-    WIDGETS --> SHARED
-```
+Исходники диаграмм (Mermaid) лежат рядом в `docs/diagrams/*.mmd` — при
+изменении архитектуры их можно отредактировать и перерендерить.
 
 Дерево папок:
 
@@ -153,7 +85,9 @@ spa_cursovaya/
 │     ├─ entities/        product, order, user — типы и UI-компоненты
 │     └─ shared/          config, api/baseApi, lib/ (token, errors, format,
 │                         redux), ui/ (theme, FeedbackSnackbar)
-├─ docs/screenshots/      скриншоты страниц для README
+├─ docs/
+│  ├─ diagrams/           SVG-диаграммы + исходники Mermaid (*.mmd)
+│  └─ screenshots/        скриншоты страниц для README
 └─ README.md
 ```
 

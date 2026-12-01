@@ -1,0 +1,32 @@
+flowchart LR
+    subgraph SPA["Браузер — SPA (React 18)"]
+        Pages["Страницы (9): главная, каталог,<br/>товар, заказы, профиль, вход,<br/>регистрация, админ-форма, 404"]
+        Guards["Guards: RequireAuth,<br/>RequireRole, GuestOnly"]
+        RTK["RTK Query — кеш API<br/>authApi / productApi /<br/>orderApi / userApi"]
+        Store["Redux Store<br/>auth (сессия) + api (кеш)"]
+        Pages --> Guards
+        Pages --> RTK
+        RTK --> Store
+    end
+
+    subgraph Webpack["webpack-dev-server :3000"]
+        Proxy["proxy /api → :4000<br/>historyApiFallback (SPA-маршруты)"]
+    end
+
+    subgraph Mock["Mock-сервер (Express) :4000"]
+        Auth["/api/auth/* — вход, регистрация,<br/>профиль; HMAC-токен, роли"]
+        Products["/api/products — CRUD +<br/>фильтры, сортировка, пагинация"]
+        Orders["/api/orders — оформление и отмена,<br/>списание/возврат остатков"]
+        Users["/api/users — справочник клиентов"]
+        DB[("In-memory: users,<br/>products, orders")]
+    end
+
+    RTK -- "fetch /api/... + Bearer token" --> Proxy
+    Proxy --> Auth
+    Proxy --> Products
+    Proxy --> Orders
+    Proxy --> Users
+    Auth --> DB
+    Products --> DB
+    Orders --> DB
+    Users --> DB

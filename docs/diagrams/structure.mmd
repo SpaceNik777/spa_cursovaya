@@ -1,0 +1,21 @@
+flowchart TD
+    APP["app/ — точка входа:<br/>App, store, router"]
+    PAGES["pages/ — 9 страниц"]
+    WIDGETS["widgets/ — Layout, Header,<br/>Footer, AuthLayout"]
+    FEATURES["features/ — auth, products,<br/>orders, users (RTK Query + guards)"]
+    ENTITIES["entities/ — Product, Order, User:<br/>типы, карточка товара, картинки"]
+    SHARED["shared/ — baseApi, config,<br/>token, errors, theme, снекбар"]
+    MOCK["mock-server/ — Express API :4000"]
+
+    APP --> PAGES
+    APP --> WIDGETS
+    PAGES --> WIDGETS
+    PAGES --> FEATURES
+    WIDGETS --> FEATURES
+    PAGES --> ENTITIES
+    WIDGETS --> ENTITIES
+    FEATURES --> ENTITIES
+    PAGES --> SHARED
+    FEATURES --> SHARED
+    ENTITIES --> SHARED
+    WIDGETS --> SHARED

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant U as Пользователь
+    participant LP as LoginPage
+    participant API as RTK Query (authApi)
+    participant S as Mock-сервер
+    participant LS as localStorage / Redux
+
+    U->>LP: email + пароль
+    LP->>API: mutation login()
+    API->>S: POST /api/auth/login
+    S-->>API: { token, user (роль) }
+    API->>LS: setToken(token)
+    API->>LS: dispatch(userLoggedIn)
+    LP->>U: редирект на страницу, с которой пришёл
+    Note over API,S: далее каждый запрос несёт заголовок Authorization: Bearer
