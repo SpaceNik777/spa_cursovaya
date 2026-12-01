@@ -1,6 +1,7 @@
 import { AppBar, Box, Button, Chip, Toolbar, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { userLoggedOut } from '@features/auth';
+import { baseApi } from '@shared/api/baseApi';
 import { useAppDispatch, useAppSelector } from '@shared/lib/redux';
 import { removeToken } from '@shared/lib/token';
 
@@ -20,6 +21,7 @@ export const Header = () => {
   const handleLogout = () => {
     removeToken();
     dispatch(userLoggedOut());
+    dispatch(baseApi.util.resetApiState());
     navigate('/login');
   };
 

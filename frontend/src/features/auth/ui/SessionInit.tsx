@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '@shared/lib/redux';
 import { getToken, removeToken } from '@shared/lib/token';
+import { baseApi } from '@shared/api/baseApi';
 import { userLoggedOut, userUpdated } from '../model/slice';
 import { useGetMeQuery } from '../model/authApi';
 
@@ -21,6 +22,7 @@ export const SessionInit = () => {
     } else if (error) {
       removeToken();
       dispatch(userLoggedOut());
+      dispatch(baseApi.util.resetApiState());
     }
   }, [data, error, hasToken, user, dispatch]);
 
